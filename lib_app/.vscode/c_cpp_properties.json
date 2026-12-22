@@ -1,0 +1,16 @@
+{
+  "configurations": [
+    {
+      "name": "Windows MySQL",
+      "compilerPath": "C:/msys64/ucrt64/bin/g++.exe",
+      "includePath": [
+        "${workspaceFolder}/backend",
+        "${workspaceFolder}/backend/vendor",
+        "C:/Program Files/MySQL/MySQL Server 8.0/include"
+      ],
+      "cppStandard": "c++17",
+      "intelliSenseMode": "windows-gcc-x64"
+    }
+  ],
+  "version": 4
+}

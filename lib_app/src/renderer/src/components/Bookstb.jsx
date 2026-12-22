@@ -1,0 +1,43 @@
+import { Search, Bell, User } from 'lucide-react'
+const title = [{ id: 1, title1: 'Catalog', title2: 'All Books' }]
+
+export default function BooksTabBar() {
+  return (
+    <header className="flex min-h-[72px] w-full flex-wrap items-center justify-between gap-4 border-b border-gray-200 bg-white px-6 py-3">
+      <div className="flex flex-col gap-1">
+        {title.map((item) => (
+          <p key={item.id} className="text-xs text-gray-500">
+            {item.title1} / {item.title2}
+          </p>
+        ))}
+        <h1 className="text-xl font-bold">Books</h1>
+      </div>
+
+      <div className="flex w-full items-center gap-3 md:w-auto">
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 md:w-72">
+          <Search size={16} className="shrink-0 text-gray-400" aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search books and members"
+            placeholder="Search books, members, or IDs..."
+            className="min-w-0 w-full text-sm outline-none placeholder:text-gray-400"
+          />
+        </div>
+        <button
+          type="button"
+          aria-label="Notifications"
+          className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50"
+        >
+          <Bell size={20} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-label="Profile"
+          className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50"
+        >
+          <User size={20} aria-hidden="true" />
+        </button>
+      </div>
+    </header>
+  )
+}
