@@ -1,5 +1,5 @@
 import { Bell, User } from 'lucide-react'
-
+import { Link } from 'react-router-dom'
 export default function TabBar() {
   const date = new Date().toLocaleDateString('en-GB', {
     weekday: 'long',
@@ -16,17 +16,17 @@ export default function TabBar() {
       </div>
 
       <div className="flex items-center gap-3">
-        <button
-          type="button"
+        <Link
+          to="/notification"
           aria-label="Notifications"
-          className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50"
+          className="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600"
         >
           <Bell size={20} aria-hidden="true" />
-        </button>
+        </Link>
         <button
           type="button"
           aria-label="Profile"
-          className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50"
+          className="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600"
         >
           <User size={20} aria-hidden="true" />
         </button>

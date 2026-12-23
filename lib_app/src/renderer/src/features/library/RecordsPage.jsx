@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { Book, User, Search, Plus, RefreshCw } from 'lucide-react'
+import { Book, User, Bell, Search, Plus, RefreshCw } from 'lucide-react'
 import {
   useLibraryData,
   availableCopies,
@@ -114,10 +114,28 @@ export default function RecordsPage() {
   week.setDate(week.getDate() + 7)
   return (
     <>
-      <div className="border-b border-gray-200 bg-white px-6 py-4">
-        <p className="text-xs text-gray-500">Library / {title}</p>
-        <h1 className="mt-1 text-xl font-bold">{title}</h1>
-      </div>
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-gray-200 bg-white px-6 py-3">
+        <div>
+          <p className="text-xs text-gray-500">Library / {title}</p>
+          <h1 className="mt-1 text-xl font-bold">{title}</h1>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <Link
+            to="/notification"
+            aria-label="Notifications"
+            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600"
+          >
+            <Bell size={20} aria-hidden="true" />
+          </Link>
+          <button
+            type="button"
+            aria-label="Profile"
+            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600"
+          >
+            <User size={20} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
       <div role="main" className="space-y-4 p-4 lg:p-6">
         {!isBook && !isMember && (
           <div className="grid gap-4 sm:grid-cols-3">

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Search, Bell, User } from 'lucide-react'
 const title = [{ id: 1, title1: 'System', title2: 'Administrator' }]
 
@@ -23,17 +24,17 @@ export default function Setting_t() {
             className="min-w-0 w-full text-sm outline-none placeholder:text-gray-400"
           />
         </div>
-        <button
-          type="button"
+        <Link
+          to="/notification"
           aria-label="Notifications"
-          className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50"
+          className="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600"
         >
           <Bell size={20} aria-hidden="true" />
-        </button>
+        </Link>
         <button
           type="button"
           aria-label="Profile"
-          className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50"
+          className="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600"
         >
           <User size={20} aria-hidden="true" />
         </button>
