@@ -1,11 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import {
-  availableCopies,
-  localDateKey,
-  mutateLibrary,
-  useLibraryData
-} from '../../data/libraryData'
+import { availableCopies, localDateKey, issueLoan, useLibraryData } from '../../data/libraryData'
 import { defaults, loadSettings } from '../../settings/librarySettings.mjs'
 
 const inputClass =
@@ -45,7 +40,7 @@ export default function LoanForm() {
     setBusy(true)
     setError('')
     try {
-      const result = await mutateLibrary('issueLoan', {
+      const result = await issueLoan({
         member_id: Number(memberId),
         loan_date: loanDate,
         due_date: dueDate,

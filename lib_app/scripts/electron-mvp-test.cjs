@@ -116,6 +116,14 @@ app.on('browser-window-created', (_, window) => {
       if (!bookId) throw new Error('Book was not saved')
       await set('input[aria-label="Search books"]', marker)
       await waitFor(`document.body.innerText.includes('1 matching books')`, 'search match')
+      await set('select[aria-label="Category"]', 'UI Test')
+      await set('select[aria-label="Status"]', 'unavailable')
+      await waitFor(
+        `document.body.innerText.includes('No records match your filters.')`,
+        'SQL unavailable filter'
+      )
+      await set('select[aria-label="Status"]', 'available')
+      await waitFor(`document.body.innerText.includes('1 matching books')`, 'SQL combined filters')
       await set('input[aria-label="Search books"]', marker + ' not-found')
       await waitFor(
         `document.body.innerText.includes('No records match your filters.')`,
@@ -144,6 +152,12 @@ app.on('browser-window-created', (_, window) => {
         (row) => row.email === marker.toLowerCase() + '@example.com'
       )?.member_id
       if (!memberId) throw new Error('Member was not saved')
+      await set('input[aria-label="Search members"]', marker)
+      await set('select[aria-label="City"]', 'UI City')
+      await waitFor(
+        `document.body.innerText.includes('1 matching members')`,
+        'SQL member city search'
+      )
       await go('/members/' + memberId + '/edit', 'Edit Member')
       await set('[name="city"]', 'Edited City')
       await click('Save Member')
@@ -183,6 +197,29 @@ app.on('browser-window-created', (_, window) => {
         throw new Error('Book edit not saved')
       if (current.members.find((row) => row.member_id === memberId).city !== 'Edited City')
         throw new Error('Member edit not saved')
+      await go('/loans', 'Loans & Circulation')
+      await set('input[aria-label="Search loans"]', marker)
+      await set('select[aria-label="Status"]', 'Returned')
+      await waitFor(
+        `document.body.innerText.includes('1 matching loans')`,
+        'SQL returned-loan search'
+      )
+      await set('select[aria-label="Status"]', 'On loan')
+      await waitFor(
+        `document.body.innerText.includes('No records match your filters.')`,
+        'SQL loan status filter'
+      )
+      await go('/', 'Dashboard')
+      for (const [label, expected] of [
+        ['Total Books', current.summary.total_copies],
+        ['Active Loans', current.summary.active_loans],
+        ['Overdue Loans', current.summary.overdue_loans]
+      ]) {
+        const displayed = await run(
+          `Array.from(document.querySelectorAll('h2')).find(e => e.textContent === ${JSON.stringify(label)})?.parentElement.parentElement.querySelector('p')?.textContent`
+        )
+        if (Number(displayed) !== expected) throw new Error('SQL dashboard mismatch: ' + label)
+      }
       const extra = await run(
         `window.api.library.addBook({book_title:${JSON.stringify(marker + ' delete')},author:'UI test',category:'UI Test',total_copies:1})`
       )
@@ -198,7 +235,7 @@ app.on('browser-window-created', (_, window) => {
       if ((await data()).books.some((row) => row.book_id === extraId))
         throw new Error('Delete not saved')
       console.log(
-        'PASS Electron UI: Add buttons navigate; book/member add-edit; search and empty state; issue loan; return; payment; confirmed delete; all persisted through IPC to MySQL.'
+        'PASS Electron UI: CRUD, SQL search and combined filters, empty results, loan return/payment, SQL dashboard totals, and confirmed delete through IPC to MySQL.'
       )
     } catch (error) {
       console.error('UI test failed:', error.message)

@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Book, User, Bell, Search, Plus, RefreshCw } from 'lucide-react'
 import {
   useLibraryData,
-  availableCopies,
   loanStatus,
-  localDateKey,
-  mutateLibrary,
-  refreshLibrary
+  refreshLibrary,
+  deleteBook,
+  deleteMember,
+  getBooks,
+  getMembers,
+  getLoans
 } from '../../data/libraryData'
 
 const controlClass =
@@ -22,6 +24,7 @@ export default function RecordsPage() {
   const [message, setMessage] = useState('')
   const [selected, setSelected] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [searchResult, setSearchResult] = useState({ key: '', revision: -1, rows: [], error: '' })
   const query = params.get('q') || ''
   const filter = params.get('filter') || ''
   const statusFilter = params.get('status') || ''
@@ -29,6 +32,46 @@ export default function RecordsPage() {
   const to = params.get('to') || ''
   const title = isBook ? 'Books' : isMember ? 'Members' : 'Loans & Circulation'
   const action = isBook ? 'Add Book' : isMember ? 'Add Member' : 'Issue Loan'
+  const searchKey = JSON.stringify([kind, query, filter, statusFilter, from, to])
+  const searching = searchResult.key !== searchKey || searchResult.revision !== data.revision
+  const records = searching ? [] : searchResult.rows
+  const searchError = searching ? '' : searchResult.error
+
+  useEffect(
+    function () {
+      let cancelled = false
+      // Wait briefly while typing. Ignore replies for an older search or page.
+      const timer = setTimeout(function () {
+        let getRecords = getLoans
+        if (kind === 'books') getRecords = getBooks
+        if (kind === 'members') getRecords = getMembers
+        getRecords({ q: query, filter: filter, status: statusFilter, from: from, to: to })
+          .then(function (rows) {
+            if (!cancelled)
+              setSearchResult({ key: searchKey, revision: data.revision, rows: rows, error: '' })
+          })
+          .catch(function (error) {
+            if (!cancelled)
+              setSearchResult({
+                key: searchKey,
+                revision: data.revision,
+                rows: [],
+                error: error.message
+              })
+          })
+      }, 250)
+      return function () {
+        cancelled = true
+        clearTimeout(timer)
+      }
+    },
+    [kind, query, filter, statusFilter, from, to, searchKey, data.revision]
+  )
+
+  function refreshRecords() {
+    // Reload related records and SQL summaries; revision triggers the current search again.
+    return refreshLibrary()
+  }
   function setFilter(key, value) {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
@@ -36,35 +79,6 @@ export default function RecordsPage() {
     next.delete('page')
     setParams(next, { replace: true })
   }
-  const matches = (values) =>
-    values.some((value) =>
-      String(value ?? '')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase())
-    )
-  const records = data[kind].filter((row) => {
-    if (isBook)
-      return (
-        matches([row.book_title, row.author, row.book_id, row.category]) &&
-        (!filter || (row.category || 'Uncategorized') === filter) &&
-        (!statusFilter || (availableCopies(row) > 0 ? 'available' : 'unavailable') === statusFilter)
-      )
-    if (isMember)
-      return (
-        matches([row.name, row.email, row.member_id, row.phone_number, row.city]) &&
-        (!filter || (row.city || 'Not provided') === filter)
-      )
-    const member = data.members.find((item) => item.member_id === row.member_id)
-    const bookTitles = data.loanitems
-      .filter((item) => item.loan_id === row.loan_id)
-      .map((item) => data.books.find((book) => book.book_id === item.book_id)?.book_title)
-    return (
-      matches([row.loan_id, member?.name, member?.email, ...bookTitles]) &&
-      (!statusFilter || loanStatus(row) === statusFilter) &&
-      (!from || row.due_date >= from) &&
-      (!to || row.due_date <= to)
-    )
-  })
   const pageSize = 10
   const pageCount = Math.max(1, Math.ceil(records.length / pageSize))
   const page = Math.min(pageCount, Math.max(1, Math.floor(Number(params.get('page'))) || 1))
@@ -97,10 +111,12 @@ export default function RecordsPage() {
     setBusy(true)
     setMessage('')
     try {
-      const result = await mutateLibrary(
-        isBook ? 'deleteBook' : 'deleteMember',
-        selected[isBook ? 'book_id' : 'member_id']
-      )
+      let result
+      if (isBook) {
+        result = await deleteBook(selected.book_id)
+      } else {
+        result = await deleteMember(selected.member_id)
+      }
       setSelected(null)
       setMessage(`Record deleted.${result.refreshed ? '' : ' Refresh to update the list.'}`)
     } catch (error) {
@@ -109,9 +125,6 @@ export default function RecordsPage() {
       setBusy(false)
     }
   }
-  const activeLoans = data.loans.filter((loan) => !loan.return_date)
-  const week = new Date()
-  week.setDate(week.getDate() + 7)
   return (
     <>
       <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-gray-200 bg-white px-6 py-3">
@@ -127,27 +140,22 @@ export default function RecordsPage() {
           >
             <Bell size={20} aria-hidden="true" />
           </Link>
-          <button
-            type="button"
+          <Link
+            to="/userprof"
             aria-label="Profile"
             className="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600"
           >
             <User size={20} aria-hidden="true" />
-          </button>
+          </Link>
         </div>
       </header>
       <div role="main" className="space-y-4 p-4 lg:p-6">
         {!isBook && !isMember && (
           <div className="grid gap-4 sm:grid-cols-3">
             {[
-              ['Active Loans', activeLoans.length],
-              [
-                'Due in Next 7 Days',
-                activeLoans.filter(
-                  (loan) => loan.due_date >= localDateKey() && loan.due_date < localDateKey(week)
-                ).length
-              ],
-              ['Overdue Loans', activeLoans.filter((loan) => loanStatus(loan) === 'Overdue').length]
+              ['Active Loans', data.summary.active_loans],
+              ['Due in Next 7 Days', data.summary.due_soon],
+              ['Overdue Loans', data.summary.overdue_loans]
             ].map(([label, count]) => (
               <div key={label} className="rounded-lg border border-gray-200 bg-white p-4">
                 <p className="text-xs text-gray-500">{label}</p>
@@ -239,12 +247,16 @@ export default function RecordsPage() {
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-500">
             <span>
-              {records.length} matching {kind}
+              {searching
+                ? 'Searching...'
+                : searchError
+                  ? 'Search failed'
+                  : `${records.length} matching ${kind}`}
             </span>
             <button
               type="button"
               disabled={busy || data.loading}
-              onClick={refreshLibrary}
+              onClick={refreshRecords}
               className="flex items-center gap-1 text-blue-600 disabled:opacity-50"
             >
               <RefreshCw size={12} />
@@ -263,6 +275,11 @@ export default function RecordsPage() {
           {(message || location.state?.message) && (
             <p role="status" className="mt-3 rounded bg-blue-50 p-3 text-sm text-blue-800">
               {message || location.state.message}
+            </p>
+          )}
+          {searchError && (
+            <p role="alert" className="mt-3 rounded bg-red-50 p-3 text-sm text-red-700">
+              {searchError} Use Refresh to try again.
             </p>
           )}
           {selected && (
@@ -309,7 +326,7 @@ export default function RecordsPage() {
               <div role="rowgroup">
                 {shown.map((row) => {
                   const id = row.book_id || row.member_id || row.loan_id
-                  const available = isBook ? availableCopies(row) : 0
+                  const available = isBook ? row.available_copies : 0
                   const member =
                     !isBook && !isMember
                       ? data.members.find((item) => item.member_id === row.member_id)
@@ -420,7 +437,12 @@ export default function RecordsPage() {
                 })}
               </div>
             </div>
-            {!records.length && (
+            {searching && (
+              <p role="status" className="p-6 text-center text-sm text-gray-500">
+                Searching records...
+              </p>
+            )}
+            {!searching && !searchError && !records.length && (
               <p className="p-6 text-center text-sm text-gray-500">
                 {data[kind].length
                   ? 'No records match your filters.'

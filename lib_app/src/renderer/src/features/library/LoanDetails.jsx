@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { localDateKey, loanStatus, mutateLibrary, useLibraryData } from '../../data/libraryData'
+import {
+  localDateKey,
+  loanStatus,
+  returnLoan,
+  recordPayment,
+  useLibraryData
+} from '../../data/libraryData'
 import { defaults, loadSettings } from '../../settings/librarySettings.mjs'
 
 const inputClass =
@@ -30,9 +36,9 @@ function LoanDetails() {
     setError('')
     setMessage('')
     try {
-      const result = await mutateLibrary(operation, input)
+      const result = await operation(input)
       setMessage(
-        `${operation === 'returnLoan' ? 'Loan returned. Copies are available again.' : 'Payment recorded.'}${result.refreshed ? '' : ' Refresh to load changes.'}`
+        `${operation === returnLoan ? 'Loan returned. Copies are available again.' : 'Payment recorded.'}${result.refreshed ? '' : ' Refresh to load changes.'}`
       )
       setConfirmReturn(false)
       setAmount('')
@@ -147,9 +153,7 @@ function LoanDetails() {
               <button
                 type="button"
                 disabled={busy || data.loading}
-                onClick={() =>
-                  save('returnLoan', { loan_id: loan.loan_id, return_date: returnDate })
-                }
+                onClick={() => save(returnLoan, { loan_id: loan.loan_id, return_date: returnDate })}
                 className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
               >
                 {busy ? 'Saving...' : 'Confirm Return'}
@@ -188,7 +192,7 @@ function LoanDetails() {
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            void save('recordPayment', {
+            void save(recordPayment, {
               loan_id: loan.loan_id,
               amount: Number(amount),
               payment_date: paymentDate

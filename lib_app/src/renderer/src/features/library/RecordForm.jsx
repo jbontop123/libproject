@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { mutateLibrary, useLibraryData } from '../../data/libraryData'
+import {
+  addBook,
+  updateBook,
+  addMember,
+  updateMember,
+  useLibraryData
+} from '../../data/libraryData'
 
 const inputClass =
   'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 focus:outline-2 focus:outline-blue-600'
@@ -46,7 +52,13 @@ function RecordForm() {
       const input = { ...values }
       if (isBook) input.total_copies = Number(values.total_copies)
       if (id) input[idKey] = Number(id)
-      const result = await mutateLibrary(`${id ? 'update' : 'add'}${label}`, input)
+      let saveRecord
+      if (isBook) {
+        saveRecord = id ? updateBook : addBook
+      } else {
+        saveRecord = id ? updateMember : addMember
+      }
+      const result = await saveRecord(input)
       navigate(`/${kind}`, {
         replace: true,
         state: {

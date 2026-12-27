@@ -1,63 +1,63 @@
-# Your C++ backend
+# Backend code
 
-**React form → Electron IPC → C++ executable → MySQL → C++ JSON reply → React**
+The active JavaScript backend is in `src/main/database/`:
 
-Your original program connected using `mysql_init` / `mysql_real_connect`, selected books, inserted and deleted a demonstration book, then prompted for a copy-count update. This version keeps that MySQL C API approach and your prepare/bind/execute pattern. The GUI supplies the inputs instead of terminal prompts. Opening the app never inserts demonstration records.
+- `client.mjs` connects to MySQL and contains `execute`, `select`, `selectOne`, `testConnection`, and `transaction`.
+- `library.mjs` contains the functions for the app buttons: `addBook`, `updateBook`, `deleteBook`, `addMember`, `updateMember`, `deleteMember`, `issueLoan`, `returnLoan`, and `recordPayment`. `getLibrary` loads the records for the pages.
 
-## Read these files in this order
+The existing `config.mjs` reads your database settings. Keep your password in `database.local.json` or the environment settings.
 
-| File                          | What it does                                                                          |
-| ----------------------------- | ------------------------------------------------------------------------------------- |
-| `main.cpp`                    | Reads one request, chooses the operation, commits it, and returns a result or error.  |
-| `books.cpp`                   | Your book INSERT, UPDATE, DELETE operations, expanded to use the GUI fields.          |
-| `members.cpp`                 | The same pattern for members.                                                         |
-| `loans.cpp`                   | Checks stock and borrowing limits, issues loans, returns them, and records payments.  |
-| `validation.h`                | Helpers for text, whole numbers, and real calendar dates.                             |
-| `database.h` / `database.cpp` | Connection, prepared parameters, SELECT results, transactions, and automatic cleanup. |
-| `vendor/nlohmann/json.hpp`    | Third-party JSON parser; you do not need to edit its implementation.                  |
+## Calling functions from a button
 
-## Example: pressing Add Book
+Import from `src/renderer/src/data/libraryData.js` in your React page. This file handles Electron calls and refreshes the shared page data after a successful change.
 
-1. React collects `book_title`, `author`, `category`, and `total_copies`.
-2. Electron sends `addBook` through a private input pipe to `library_backend.exe`.
-3. `main.cpp` calls `saveBook(db, input, false)` in `books.cpp`.
-4. `saveBook` validates the fields and calls `db.query()` with SQL containing `?` placeholders and a separate list of values.
-5. `database.cpp` calls `mysql_stmt_prepare`, `mysql_stmt_bind_param`, and `mysql_stmt_execute` — the same sequence as your original prepared UPDATE.
-6. C++ commits and returns the new `book_id`. React refreshes the records.
+```js
+import { getBooks, addBook, deleteBook } from '../../data/libraryData'
 
-`std::unique_ptr` owns a MySQL resource and automatically closes it when the function ends, including when an exception occurs. This replaces repeating `mysql_close`, `mysql_stmt_close`, and `mysql_free_result` in every error branch. If a transaction fails, the Database destructor rolls it back before closing the connection.
+function refreshBooks() {
+  return getBooks().catch(function (error) {
+    setError(error.message)
+  })
+}
 
-## Build and run on this Windows laptop
+function removeBook(bookId) {
+  return deleteBook(bookId)
+    .then(function (result) {
+      if (!result.refreshed) setError('Book deleted. Refresh to see the change.')
+    })
+    .catch(function (error) {
+      setError(error.message)
+    })
+}
+```
+
+`setError` is your page's existing React state setter. Connect the refresh button with `onClick={refreshBooks}`. `getBooks()` also returns the book rows if you need them.
+
+Read functions: `getBooks`, `getMembers`, `getLoans`, `getLoanItems`, `getFinePayments`.
+
+Pass filters to search in MySQL: `getBooks({ q: 'history', filter: 'History', status: 'available' })`. Members support text and a city filter. Loans support text, status, and inclusive `from` / `to` due dates. These filtered reads return matching rows without replacing the full shared catalogue. Calling the read functions without filters still refreshes the shared records.
+
+The search box and dropdowns use parameterized SQL in `library.mjs`. The dashboard cards and loan totals use SQL `COUNT` and `SUM`; the Books by Category chart uses `SUM(total_copies)` grouped by category. Blank categories appear as Uncategorized. The full refresh returns these results in `summary` alongside the five record arrays.
+
+Button functions: `addBook`, `updateBook`, `deleteBook`, `addMember`, `updateMember`, `deleteMember`, `issueLoan`, `returnLoan`, `recordPayment`. Reads reject on failure. Writes reject if saving fails; if saving succeeds but refreshing fails, they return `refreshed: false` so the app does not accidentally repeat the write.
+
+## Example: Add Book
+
+1. The form sends its fields through `window.api.library.addBook`.
+2. Electron calls `addBook` in `library.mjs`.
+3. The function checks the fields and calls `execute` from `client.mjs`.
+4. MySQL inserts the book. The question marks in the SQL receive values from the separate array.
+5. `.then()` receives the result when MySQL finishes. The function returns the new book ID and the app refreshes its records.
+
+A transaction saves related queries together. If any query fails, it undoes that operation. This is used when issuing loans so a partial loan cannot be saved.
 
 From `lib_app`:
 
 ```powershell
 npm.cmd run dev
+npm.cmd run check:db
+npm.cmd run test:backend
+npm.cmd run build
 ```
 
-This builds C++ before launching Electron. For only the backend:
-
-```powershell
-npm.cmd run build:backend
-node scripts/check-db.mjs
-```
-
-The build script uses the existing `C:/msys64/ucrt64/bin/g++.exe` and `C:/Program Files/MySQL/MySQL Server 8.0`. On another Windows PC, set `CXX` to a compatible g++ executable and `MYSQL_HOME` to the MySQL installation. Microsoft Visual C++ runtime DLLs required by MySQL must also be installed. This build script targets Windows; macOS/Linux need their own compiler and MySQL client setup.
-
-The output is `backend/bin/library_backend.exe`, with required client DLLs beside it. Electron Builder copies that folder to `resources/backend` outside the app archive. Generated binaries are ignored by Git; source and the JSON header are included in the project. Credentials remain in the ignored `database.local.json` (or configured environment), never in C++ source or command-line arguments.
-
-## Tests
-
-`node scripts/test-library.mjs` now calls the C++ backend for all operations. It uses uniquely marked temporary records, checks invalid input, duplicate email, concurrency, stock limits, history protection, multi-book loans, payments, and returns, and cleans up its own records. Its development-only `mysql2` dependency independently verifies/cleans test data; the running app does not use it.
-
-Existing MySQL records are kept. Books and members referenced by loans cannot be deleted. Returns apply to a whole loan, matching the existing schema. A payment entry records money received, not an online charge.
-
-## Assignment boundary
-
-Database CRUD, validation, and transaction logic now execute in C++. The GUI still uses JavaScript/React/Electron. If your lecturer requires the GUI itself to be C++, confirm that separately. Search and dashboard calculations still use the existing JavaScript implementation; SQL-backed GUI search and SQL reports remain separate assignment improvements.
-
-## References
-
-- [MySQL prepared-statement result binding](https://dev.mysql.com/doc/c-api/8.0/en/mysql-stmt-bind-result.html)
-- [JSON for Modern C++ integration](https://json.nlohmann.me/integration/index.html), vendored version 3.11.3 with its MIT license.
-- The installed MySQL client license/readme files are copied beside its DLLs during the build.
+The connection check only reads records. The integration test creates temporary records and removes them after checking the button functions. The old C++ sources in this folder are inactive and are no longer built or packaged.

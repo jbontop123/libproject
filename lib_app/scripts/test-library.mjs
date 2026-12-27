@@ -133,7 +133,126 @@ try {
   assert.equal(after.loanitems.filter((item) => item.loan_id === multi.loan_id).length, 2)
   assert.equal(after.members.find((member) => member.member_id === memberId).city, 'Updated')
   assert.equal(after.books.find((item) => item.book_id === book.book_id).author, 'Updated author')
-  // Successful DELETE also goes through C++, on new unreferenced records only.
+  // SQL searches combine text, dropdowns and inclusive date bounds.
+  assert.deepEqual(
+    (
+      await db.searchRecords({ kind: 'books', q: marker, filter: 'Test', status: 'unavailable' })
+    ).map((row) => row.book_id),
+    [book.book_id]
+  )
+  assert.deepEqual(
+    (await db.searchRecords({ kind: 'books', q: marker, status: 'available' })).map(
+      (row) => row.book_id
+    ),
+    [second.book_id]
+  )
+  assert.equal(
+    (await db.searchRecords({ kind: 'books', q: "O'Brien", filter: 'Test' })).some(
+      (row) => row.book_id === second.book_id
+    ),
+    true
+  )
+  assert.equal(
+    (await db.searchRecords({ kind: 'members', q: marker.toLowerCase(), filter: 'Updated' }))[0]
+      .member_id,
+    memberId
+  )
+  assert.equal(
+    (await db.searchRecords({ kind: 'members', q: marker, filter: 'missing city' })).length,
+    0
+  )
+  assert.equal(
+    (
+      await db.searchRecords({
+        kind: 'loans',
+        q: marker,
+        from: dateKey(tomorrow),
+        to: dateKey(tomorrow)
+      })
+    ).length,
+    2
+  )
+  assert.equal(
+    (await db.searchRecords({ kind: 'loans', q: inputMember.email, status: 'Returned' }))[0]
+      .loan_id,
+    loanId
+  )
+  assert.equal(
+    (await db.searchRecords({ kind: 'loans', q: marker, status: 'On loan' }))[0].loan_id,
+    multi.loan_id
+  )
+  assert.equal((await db.searchRecords({ kind: 'loans', q: marker, status: 'Overdue' })).length, 0)
+  assert.equal(
+    (await db.searchRecords({ kind: 'loans', q: marker, from: dateKey(today), to: dateKey(today) }))
+      .length,
+    0
+  )
+  for (const kind of ['books', 'members', 'loans']) {
+    assert.equal((await db.searchRecords({ kind, q: "' OR 1=1 --" })).length, 0)
+  }
+  await assert.rejects(() => db.searchRecords({ kind: 'books; DROP TABLE books' }))
+  await assert.rejects(() => db.searchRecords({ kind: 'books', status: 'invalid' }))
+  await assert.rejects(() => db.searchRecords({ kind: 'loans', from: '2026-02-30' }))
+  await assert.rejects(() =>
+    db.searchRecords({ kind: 'loans', from: dateKey(tomorrow), to: dateKey(today) })
+  )
+
+  // Wildcard characters typed by the user must be searched literally.
+  await db.updateBook({
+    ...inputBook,
+    book_id: second.book_id,
+    total_copies: 3,
+    book_title: marker + ' 50%_!'
+  })
+  assert.equal(
+    (await db.searchRecords({ kind: 'books', q: marker + ' 50%_!' }))[0].book_id,
+    second.book_id
+  )
+  for (const character of ['%', '_', '!']) {
+    const found = await db.searchRecords({ kind: 'books', q: character, filter: 'Test' })
+    assert.ok(found.some((row) => row.book_id === second.book_id))
+    assert.ok(!found.some((row) => row.book_id === book.book_id))
+  }
+
+  // Compare SQL aggregates with an independent calculation over the saved rows.
+  const summary = after.summary
+  assert.equal(summary.total_titles, after.books.length)
+  assert.equal(
+    summary.categories.reduce((sum, row) => sum + row.total_titles, 0),
+    after.books.length
+  )
+  assert.equal(
+    summary.categories.reduce((sum, row) => sum + row.total_copies, 0),
+    after.books.reduce((sum, row) => sum + row.total_copies, 0)
+  )
+  assert.equal(
+    summary.total_copies,
+    after.books.reduce((sum, row) => sum + row.total_copies, 0)
+  )
+  assert.equal(summary.active_loans, after.loans.filter((row) => row.return_date === null).length)
+  assert.equal(
+    summary.overdue_loans,
+    after.loans.filter((row) => row.return_date === null && row.due_date < dateKey(today)).length
+  )
+  const nextWeek = new Date(today)
+  nextWeek.setDate(nextWeek.getDate() + 7)
+  assert.equal(
+    summary.due_soon,
+    after.loans.filter(
+      (row) =>
+        row.return_date === null &&
+        row.due_date >= dateKey(today) &&
+        row.due_date < dateKey(nextWeek)
+    ).length
+  )
+  const testCategory = summary.categories.find((row) => row.category === 'Test')
+  const previousCategory = before.summary.categories.find((row) => row.category === 'Test')
+  assert.equal(testCategory.total_titles, (previousCategory?.total_titles ?? 0) + 2)
+  assert.equal(testCategory.total_copies, (previousCategory?.total_copies ?? 0) + 4)
+  console.log(
+    'PASS: parameterized SQL search, combined filters, date bounds, literal wildcards, invalid search input, and SQL aggregate summaries.'
+  )
+  // Successful DELETE uses library.mjs, on new unreferenced records only.
   const deletable = await db.addBook({ ...inputBook, book_title: marker + ' deletable' })
   bookIds.push(deletable.book_id)
   await db.deleteBook(deletable.book_id)

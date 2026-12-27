@@ -1,29 +1,29 @@
 import { Book, CircleCheck, TriangleAlert } from 'lucide-react'
 
-import { useLibraryData, loanStatus } from '../data/libraryData'
+import { useLibraryData } from '../data/libraryData'
 
 function Box() {
-  const { books, loans } = useLibraryData()
+  const { summary } = useLibraryData()
   const items = [
     {
       id: 1,
       label: 'Total Books',
       icon: Book,
-      num: books.reduce((sum, book) => sum + book.total_copies, 0),
-      text: `${books.length} titles in the catalog`
+      num: summary.total_copies,
+      text: `${summary.total_titles} titles in the catalog`
     },
     {
       id: 2,
       label: 'Active Loans',
       icon: CircleCheck,
-      num: loans.filter((loan) => loan.return_date === null).length,
+      num: summary.active_loans,
       text: 'Loans not yet returned'
     },
     {
       id: 3,
       label: 'Overdue Loans',
       icon: TriangleAlert,
-      num: loans.filter((loan) => loanStatus(loan) === 'Overdue').length,
+      num: summary.overdue_loans,
       text: 'Unreturned loans past their due date'
     }
   ]

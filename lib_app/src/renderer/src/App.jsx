@@ -17,6 +17,8 @@ import LoanForm from './features/library/LoanForm'
 import LoanDetails from './features/library/LoanDetails'
 import Help from './pages/Help'
 import Note from './pages/Note'
+import Userprof from './pages/userprof'
+
 
 function App() {
   const { loading, error, loaded } = useLibraryData()
@@ -78,6 +80,7 @@ function App() {
             <Route path="/signout" element={<Signout />} />
             <Route path="*" element={<Navigate to="/" replace />} />
             <Route path="/notification" element={<Note />} />
+            <Route path="/userprof" element={<Userprof/>} />
           </Routes>
         )}
       </div>

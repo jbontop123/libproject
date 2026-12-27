@@ -44,10 +44,11 @@ function createWindow() {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
   libraryDatabase = createLibraryDatabase(
-    app.isPackaged ? app.getPath('userData') : app.getAppPath(),
-    app.isPackaged ? join(process.resourcesPath, 'backend') : join(app.getAppPath(), 'backend/bin')
+    app.isPackaged ? app.getPath('userData') : app.getAppPath()
   )
   const operations = {
+    'library:search': (input) => libraryDatabase.searchRecords(input),
+    'library:test-connection': () => libraryDatabase.testConnection(),
     'library:load': () => libraryDatabase.snapshot(),
     'library:add-book': (input) => libraryDatabase.addBook(input),
     'library:delete-book': (id) => libraryDatabase.deleteBook(id),

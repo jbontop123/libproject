@@ -31,13 +31,13 @@ export default function MembersTabBar() {
         >
           <Bell size={20} aria-hidden="true" />
         </Link>
-        <button
-          type="button"
+        <Link
+          to="/userprof"
           aria-label="Profile"
           className="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600"
         >
           <User size={20} aria-hidden="true" />
-        </button>
+        </Link>
       </div>
     </header>
   )

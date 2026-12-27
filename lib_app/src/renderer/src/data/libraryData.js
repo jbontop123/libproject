@@ -1,12 +1,21 @@
 import { useSyncExternalStore } from 'react'
 
-// Electron forwards requests to C++; only the C++ backend connects to MySQL.
+// Electron calls library.mjs, which uses client.mjs to connect to MySQL.
 let snapshot = {
   books: [],
   members: [],
   loans: [],
   loanitems: [],
   fine_payments: [],
+  summary: {
+    total_titles: 0,
+    total_copies: 0,
+    active_loans: 0,
+    overdue_loans: 0,
+    due_soon: 0,
+    categories: []
+  },
+  revision: 0,
   loading: true,
   error: '',
   loaded: false
@@ -28,36 +37,126 @@ export function useLibraryData() {
 export function refreshLibrary() {
   if (pending) return pending
   publish({ loading: true, error: '' })
-  pending = Promise.resolve().then(async () => {
-    try {
+  pending = Promise.resolve()
+    .then(function () {
       if (!window.api?.library)
         throw new Error('Open the Electron app with npm run dev to access MySQL.')
-      const result = await window.api.library.load()
+      return window.api.library.load()
+    })
+    .then(function (result) {
       if (!result.ok) throw new Error(result.error)
-      publish({ ...result.data, loaded: true })
+      publish({ ...result.data, loaded: true, revision: snapshot.revision + 1 })
       return true
-    } catch (error) {
+    })
+    .catch(function (error) {
       publish({ error: error.message })
       return false
-    } finally {
+    })
+    .finally(function () {
       publish({ loading: false })
       pending = undefined
-    }
-  })
+    })
   return pending
 }
 
 // A fresh read follows every successful write, even if a previous read was in progress.
-export async function mutateLibrary(operation, input) {
-  const method = window.api?.library?.[operation]
-  if (!method) throw new Error('Restart Electron to load the updated database functions.')
-  const result = await method(input)
-  if (!result.ok) throw new Error(result.error)
-  if (pending) await pending
-  return { ...result.data, refreshed: await refreshLibrary() }
+function mutateLibrary(operation, input) {
+  return Promise.resolve()
+    .then(function () {
+      const method = window.api?.library?.[operation]
+      if (!method) throw new Error('Restart Electron to load the updated database functions.')
+      return method(input)
+    })
+    .then(function (result) {
+      if (!result.ok) throw new Error(result.error)
+      return Promise.resolve(pending)
+        .then(refreshLibrary)
+        .then(function (refreshed) {
+          return { ...result.data, refreshed: refreshed }
+        })
+    })
 }
-export const addBook = (input) => mutateLibrary('addBook', input)
-export const deleteBook = (input) => mutateLibrary('deleteBook', input)
+
+// Reads return the requested rows and update every page's shared data.
+function getRecords(name) {
+  return refreshLibrary().then(function (loaded) {
+    if (!loaded) throw new Error(snapshot.error)
+    return snapshot[name]
+  })
+}
+
+// Filtered reads return their own results; they never replace the full catalogue.
+function searchRecords(kind, filters) {
+  return Promise.resolve()
+    .then(function () {
+      if (!window.api?.library?.search) throw new Error('Restart Electron to load SQL search.')
+      return window.api.library.search({ ...filters, kind: kind })
+    })
+    .then(function (result) {
+      if (!result.ok) throw new Error(result.error)
+      return result.data
+    })
+}
+
+export function getBooks(filters) {
+  if (filters !== undefined) return searchRecords('books', filters)
+  return getRecords('books')
+}
+
+export function getMembers(filters) {
+  if (filters !== undefined) return searchRecords('members', filters)
+  return getRecords('members')
+}
+
+export function getLoans(filters) {
+  if (filters !== undefined) return searchRecords('loans', filters)
+  return getRecords('loans')
+}
+
+export function getLoanItems() {
+  return getRecords('loanitems')
+}
+
+export function getFinePayments() {
+  return getRecords('fine_payments')
+}
+
+// Button functions: save the change, then refresh the page data automatically.
+export function addBook(book) {
+  return mutateLibrary('addBook', book)
+}
+
+export function updateBook(book) {
+  return mutateLibrary('updateBook', book)
+}
+
+export function deleteBook(bookId) {
+  return mutateLibrary('deleteBook', bookId)
+}
+
+export function addMember(member) {
+  return mutateLibrary('addMember', member)
+}
+
+export function updateMember(member) {
+  return mutateLibrary('updateMember', member)
+}
+
+export function deleteMember(memberId) {
+  return mutateLibrary('deleteMember', memberId)
+}
+
+export function issueLoan(loan) {
+  return mutateLibrary('issueLoan', loan)
+}
+
+export function returnLoan(loan) {
+  return mutateLibrary('returnLoan', loan)
+}
+
+export function recordPayment(payment) {
+  return mutateLibrary('recordPayment', payment)
+}
 
 export function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`

@@ -4,6 +4,8 @@ import { electronAPI } from '@electron-toolkit/preload'
 // Custom APIs for renderer
 const api = {
   library: {
+    search: (input) => ipcRenderer.invoke('library:search', input),
+    testConnection: () => ipcRenderer.invoke('library:test-connection'),
     load: () => ipcRenderer.invoke('library:load'),
     addBook: (book) => ipcRenderer.invoke('library:add-book', book),
     deleteBook: (id) => ipcRenderer.invoke('library:delete-book', id),
